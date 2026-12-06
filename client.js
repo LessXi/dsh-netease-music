@@ -139,6 +139,8 @@ window.__ModuleLoader__.load({
       likesEmpty: '还没有喜欢的歌曲',
       recent: '最近播放',
       recentEmpty: '还没有播放记录',
+      recentHint: '只记录在这台设备上播放过的歌曲',
+      viewAll: '查看全部',
       clearHistory: '清空记录',
       queuedCount: '已加入播放队列 · {n} 首',
       trackSearchPlaceholder: '搜索歌单里的歌',
@@ -348,6 +350,8 @@ window.__ModuleLoader__.load({
       likesEmpty: 'No liked songs yet',
       recent: 'Recently played',
       recentEmpty: 'Nothing played yet',
+      recentHint: 'Only tracks played on this device are recorded',
+      viewAll: 'View all',
       clearHistory: 'Clear history',
       queuedCount: 'Queued {n} tracks',
       trackSearchPlaceholder: 'Search in this playlist',
@@ -727,6 +731,7 @@ body:not([data-ds-dark-theme]) .dnm-lyric-full .dnm-lyric-line.active{color:var(
 .dnm-album-title{font-size:24px;font-weight:600;margin:0 0 8px}
 .dnm-album-meta{font-size:13px;color:var(--dsw-alias-label-secondary);margin:0 0 6px}
 .dnm-likes-cover{width:180px;height:180px;border-radius:16px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,var(--dsw-alias-bg-layer-2),var(--dsw-alias-bg-layer-1));border:.5px solid var(--dsw-alias-border-l1);color:var(--dnm-red)}
+.dnm-recent-cover{color:var(--dsw-alias-label-secondary)}
 .dnm-entry{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:0;border-radius:12px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:14px;cursor:pointer;text-align:left;transition:background .15s}
 .dnm-entry:hover{background:var(--dsw-alias-interactive-bg-hover)}
 .dnm-entry-icon{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;background:var(--dsw-alias-bg-layer-2);color:var(--dnm-red);flex:0 0 auto}
@@ -1925,6 +1930,14 @@ body:not([data-ds-dark-theme]) .dnm-kbd{background:#fff;border-color:rgba(15,17,
     const IconMusic = ({ size = 14 }) => svgIcon(size, 'M9 18V6l10-2v12M9 18a3 3 0 11-3-3 3 3 0 013 3zM19 16a3 3 0 11-3-3 3 3 0 013 3z');
     const IconRadio = ({ size = 14 }) => svgIcon(size, 'M12 3a9 9 0 100 18 9 9 0 000-18zm0 3a6 6 0 110 12 6 6 0 010-12zm0 3a3 3 0 100 6 3 3 0 000-6z');
     const IconDaily = ({ size = 14 }) => svgIcon(size, 'M6 3h12a1 1 0 011 1v17l-7-4-7 4V4a1 1 0 011-1z');
+    const IconClock = ({ size = 14 }) =>
+      svgIcon(size, null, {
+        fill: 'none',
+        children: [
+          h('circle', { key: 'c', cx: 12, cy: 12, r: 8.6, stroke: 'currentColor', strokeWidth: 1.7 }),
+          h('path', { key: 'h', d: 'M12 7.4V12l3.2 2', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' }),
+        ],
+      });
     const IconLyric = ({ size = 15 }) =>
       svgIcon(size, null, {
         fill: 'none',
@@ -4305,6 +4318,103 @@ body:not([data-ds-dark-theme]) .dnm-kbd{background:#fff;border-color:rgba(15,17,
 
     // ---------- 视图：我喜欢的音乐 ----------
 
+    // ---------- 最近播放（完整列表，只存在本机） ----------
+
+    function RecentView({ t, onBack }) {
+      const history = useHistory();
+      const playerState = usePlayerState();
+      const currentId = playerState.track ? playerState.track.id : null;
+      const [trackQuery, setTrackQuery] = useState('');
+      const [sortBy, setSortBy] = useState('default');
+      const entries = history.map((track, index) => ({ track, index }));
+      const visibleTracks = sortTracks(filterTracks(entries, trackQuery, t), sortBy, t);
+      return h(
+        'div',
+        { className: 'dnm-content' },
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 } },
+          h('button', { type: 'button', className: 'dnm-btn', onClick: onBack }, h(IconBack, { size: 13 }), t('back')),
+        ),
+        h(
+          'div',
+          { className: 'dnm-album-head' },
+          h('div', { className: 'dnm-likes-cover dnm-recent-cover', 'aria-hidden': 'true' }, h(IconClock, { size: 54 })),
+          h(
+            'div',
+            null,
+            h('h1', { className: 'dnm-album-title' }, t('recent')),
+            h('p', { className: 'dnm-album-meta' }, t('recentHint')),
+            history.length ? h('p', { className: 'dnm-artist-meta' }, history.length + ' ' + t('songCount')) : null,
+            h(
+              'div',
+              { className: 'dnm-actions' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dnm-btn primary',
+                  disabled: history.length === 0,
+                  onClick: () => sharedPlayer.playQueue(history, 0),
+                },
+                h(IconPlay, { size: 14 }),
+                t('playAll'),
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dnm-btn',
+                  disabled: history.length === 0,
+                  title: t('shuffle'),
+                  onClick: () => playShuffled(history),
+                },
+                h(IconShuffle, { size: 14 }),
+                t('shuffle'),
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dnm-btn',
+                  disabled: history.length === 0,
+                  onClick: () => historyStore.clear(),
+                },
+                t('clearHistory'),
+              ),
+            ),
+          ),
+        ),
+        history.length === 0
+          ? h(Empty, { label: t('recentEmpty'), icon: h(IconClock, { size: 24 }) })
+          : h(
+              React.Fragment,
+              null,
+              h(TrackToolbar, {
+                t,
+                query: trackQuery,
+                onQuery: setTrackQuery,
+                sortBy,
+                onSort: setSortBy,
+                count: visibleTracks.length,
+                total: history.length,
+              }),
+              visibleTracks.length === 0
+                ? h(Empty, { label: t('queueNoMatch'), icon: h(IconSearch, { size: 24 }) })
+                : visibleTracks.map(({ track, index }) =>
+                    h(TrackRow, {
+                      key: track.id + '-' + index,
+                      track,
+                      index,
+                      playing: currentId === track.id,
+                      t,
+                      onPlay: () => sharedPlayer.playQueue(history, index),
+                    }),
+                  ),
+            ),
+      );
+    }
+
     function LikesView({ t, onBack, onLogin }) {
       const state = useSession();
       const uid = state.profile ? state.profile.userId : 0;
@@ -4418,7 +4528,7 @@ body:not([data-ds-dark-theme]) .dnm-kbd{background:#fff;border-color:rgba(15,17,
       );
     }
 
-    function MineView({ t, onOpenPlaylist, onOpenLikes, onLogin }) {
+    function MineView({ t, onOpenPlaylist, onOpenLikes, onOpenRecent, onLogin }) {
       const cardPlay = useCardPlay(t);
       const state = useSession();
       const uid = state.profile ? state.profile.userId : 0;
@@ -4433,6 +4543,34 @@ body:not([data-ds-dark-theme]) .dnm-kbd{background:#fff;border-color:rgba(15,17,
         return normalizeTracks(data?.recommend ?? data?.data?.dailySongs ?? []);
       }, [state.loggedIn], { cacheKey: state.loggedIn ? 'recommend' : undefined });
       const recent = useHistory();
+      const recentSection =
+        recent.length > 0
+          ? h(
+              'div',
+              { className: 'dnm-section' },
+              h(
+                'div',
+                { className: 'dnm-section-head' },
+                h('h2', { className: 'dnm-h2' }, t('recent')),
+                h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+                  h('button', { type: 'button', className: 'dnm-btn', onClick: onOpenRecent }, t('viewAll')),
+                  h('button', { type: 'button', className: 'dnm-btn', onClick: () => historyStore.clear() }, t('clearHistory')),
+                ),
+              ),
+              recent.slice(0, 12).map((track, index) =>
+                h(TrackRow, {
+                  key: track.id + '-' + index,
+                  track,
+                  index,
+                  t,
+                  playing: false,
+                  onPlay: () => sharedPlayer.playQueue(recent, index),
+                }),
+              ),
+            )
+          : null;
       if (!state.loggedIn) {
         return h(
           'div',
@@ -4455,6 +4593,7 @@ body:not([data-ds-dark-theme]) .dnm-kbd{background:#fff;border-color:rgba(15,17,
               t('login'),
             ),
           ),
+          recentSection,
         );
       }
       return h(
@@ -4484,28 +4623,7 @@ body:not([data-ds-dark-theme]) .dnm-kbd{background:#fff;border-color:rgba(15,17,
             h('span', { className: 'dnm-entry-arrow', 'aria-hidden': 'true' }, '›'),
           ),
         ),
-        recent.length > 0
-          ? h(
-              'div',
-              { className: 'dnm-section' },
-              h(
-                'div',
-                { className: 'dnm-section-head' },
-                h('h2', { className: 'dnm-h2' }, t('recent')),
-                h('button', { type: 'button', className: 'dnm-btn', onClick: () => historyStore.clear() }, t('clearHistory')),
-              ),
-              recent.slice(0, 12).map((track, index) =>
-                h(TrackRow, {
-                  key: track.id + '-' + index,
-                  track,
-                  index,
-                  t,
-                  playing: false,
-                  onPlay: () => sharedPlayer.playQueue(recent, index),
-                }),
-              ),
-            )
-          : null,
+        recentSection,
         daily.data && daily.data.length > 0
           ? h(
               'div',
@@ -6454,11 +6572,14 @@ body:not([data-ds-dark-theme]) .dnm-kbd{background:#fff;border-color:rgba(15,17,
         content = h(AlbumView, { t, albumId, onBack: () => setView(albumFrom), onLogin: () => setLoginOpen(true) });
       } else if (view === 'likes') {
         content = h(LikesView, { t, onBack: () => setView('mine'), onLogin: () => setLoginOpen(true) });
+      } else if (view === 'recent') {
+        content = h(RecentView, { t, onBack: () => setView('mine') });
       } else if (view === 'mine') {
         content = h(MineView, {
           t,
           onOpenPlaylist: openPlaylist,
           onOpenLikes: () => setView('likes'),
+          onOpenRecent: () => setView('recent'),
           onLogin: () => setLoginOpen(true),
         });
       } else {
